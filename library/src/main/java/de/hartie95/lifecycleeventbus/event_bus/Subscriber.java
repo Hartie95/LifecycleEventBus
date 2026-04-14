@@ -15,6 +15,8 @@ package de.hartie95.lifecycleeventbus.event_bus;
  */
 
 import androidx.annotation.Nullable;
+import androidx.lifecycle.Lifecycle;
+import androidx.lifecycle.LifecycleOwner;
 
 import static com.google.common.base.Preconditions.checkNotNull;
 
@@ -97,6 +99,19 @@ public class Subscriber {
             }
             throw e;
         }
+    }
+
+    public boolean isLifecycleOwner(){
+        return target instanceof LifecycleOwner;
+    }
+
+    @Nullable
+    public Lifecycle getLifecycle(){
+        return isLifecycleOwner()? ((LifecycleOwner)target).getLifecycle() : null;
+    }
+    @Nullable
+    public LifecycleOwner getLifecycleOwner(){
+        return isLifecycleOwner()? ((LifecycleOwner)target) : null;
     }
 
     /** Gets the context for the given event. */

@@ -14,12 +14,13 @@ package de.hartie95.lifecycleeventbus.event_bus;
  * the License.
  */
 
+import android.os.Handler;
+import android.os.Looper;
+
 import androidx.annotation.NonNull;
 import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.LifecycleEventObserver;
 import androidx.lifecycle.LifecycleOwner;
-
-import static com.google.common.base.Preconditions.checkNotNull;
 
 import com.google.common.collect.Queues;
 import com.google.common.collect.Sets;
@@ -30,6 +31,8 @@ import java.util.List;
 import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentLinkedQueue;
+
+import static com.google.common.base.Preconditions.checkNotNull;
 
 /**
  * Handler for dispatching events to subscribers, providing different event ordering guarantees that
@@ -232,30 +235,30 @@ public abstract class Dispatcher {
             dispatch();
         }
 
-        synchronized void dispatch(){
+        synchronized void dispatch() {
             EventWithSubscriber e;
             List<EventWithSubscriber> skippedEvents = new ArrayList<>();
+            Handler mainThreadLooper = new Handler(Looper.getMainLooper());
             while ((e = queue.poll()) != null) {
-                Subscriber subscriber = e.subscriber;
-                if(subscriber.target instanceof LifecycleOwner){
-                    final LifecycleOwner owner = (LifecycleOwner) subscriber.target;
-                    if(owner.getLifecycle().getCurrentState()== Lifecycle.State.RESUMED){
+                final Subscriber subscriber = e.subscriber;
+                if (subscriber.getLifecycle() != null) {
+                    final Lifecycle lifecycle = subscriber.getLifecycle();
+                    if (lifecycle.getCurrentState() == Lifecycle.State.RESUMED) {
                         e.subscriber.dispatchEvent(e.event);
-                    } else if(owner.getLifecycle().getCurrentState()!= Lifecycle.State.DESTROYED){
+                    } else if (lifecycle.getCurrentState() != Lifecycle.State.DESTROYED) {
                         skippedEvents.add(e);
-                        if(!observingOwners.contains(owner)){
-                            owner.getLifecycle().addObserver(new LifecycleEventObserver() {
-                                @Override
-                                public void onStateChanged(@NonNull LifecycleOwner source, @NonNull Lifecycle.Event event) {
-                                    if(event== Lifecycle.Event.ON_RESUME || event== Lifecycle.Event.ON_DESTROY) {
+                        if (!observingOwners.contains(subscriber.getLifecycleOwner())) {
+                            mainThreadLooper.post(() -> {
+                                lifecycle.addObserver((LifecycleEventObserver) (source, event) -> {
+                                    if (event == Lifecycle.Event.ON_RESUME || event == Lifecycle.Event.ON_DESTROY) {
                                         dispatch();
                                         if (event == Lifecycle.Event.ON_DESTROY) {
                                             observingOwners.remove(source);
                                         }
                                     }
-                                }
+                                });
+                                observingOwners.add(subscriber.getLifecycleOwner());
                             });
-                            observingOwners.add(owner);
                         }
                     }
                 } else {
