@@ -47,6 +47,7 @@ import java.util.Map.Entry;
 import java.util.Set;
 import java.util.concurrent.ConcurrentMap;
 import java.util.concurrent.CopyOnWriteArraySet;
+import java.util.logging.Logger;
 
 /**
  * Registry of subscribers to a single event bus.
@@ -54,6 +55,7 @@ import java.util.concurrent.CopyOnWriteArraySet;
  * @author Colin Decker
  */
 final class SubscriberRegistry {
+    private static final Logger logger = Logger.getLogger(SubscriberRegistry.class.getName());
 
     /**
      * All registered subscribers, indexed by event type.
@@ -179,22 +181,26 @@ final class SubscriberRegistry {
         Set<? extends Class<?>> supertypes = TypeToken.of(clazz).getTypes().rawTypes();
         Map<MethodIdentifier, Method> identifiers = Maps.newHashMap();
         for (Class<?> supertype : supertypes) {
-            for (Method method : supertype.getDeclaredMethods()) {
-                if (method.isAnnotationPresent(Subscribe.class) && !method.isSynthetic()) {
-                    // TODO(cgdecker): Should check for a generic parameter type and error out
-                    Class<?>[] parameterTypes = method.getParameterTypes();
-                    checkArgument(
-                            parameterTypes.length == 1,
-                            "Method %s has @Subscribe annotation but has %s parameters."
-                                    + "Subscriber methods must have exactly 1 parameter.",
-                            method,
-                            parameterTypes.length);
+            try {
+                for (Method method : supertype.getDeclaredMethods()) {
+                    if (method.isAnnotationPresent(Subscribe.class) && !method.isSynthetic()) {
+                        // TODO(cgdecker): Should check for a generic parameter type and error out
+                        Class<?>[] parameterTypes = method.getParameterTypes();
+                        checkArgument(
+                                parameterTypes.length == 1,
+                                "Method %s has @Subscribe annotation but has %s parameters."
+                                        + "Subscriber methods must have exactly 1 parameter.",
+                                method,
+                                parameterTypes.length);
 
-                    MethodIdentifier ident = new MethodIdentifier(method);
-                    if (!identifiers.containsKey(ident)) {
-                        identifiers.put(ident, method);
+                        MethodIdentifier ident = new MethodIdentifier(method);
+                        if (!identifiers.containsKey(ident)) {
+                            identifiers.put(ident, method);
+                        }
                     }
                 }
+            } catch (NoClassDefFoundError exception){
+                logger.warning("No class def found during check for supertype "+ supertype.getName()+": "+ exception);
             }
         }
         return ImmutableList.copyOf(identifiers.values());
